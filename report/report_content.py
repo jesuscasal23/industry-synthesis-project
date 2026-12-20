@@ -75,7 +75,9 @@ P("<b>Agent.</b> The agent receives a booking ID and an optional note from the m
   "from the risk model, not from the language model. A validator then checks that the quoted score and band match "
   "the tool, that the action is allowed for the band, that no protected characteristic is mentioned, and that every "
   "number in the text appears in a tool result. Every draft needs the manager's approval, and every step is logged.")
-P("<b>Tradeoffs and boundaries.</b> Logistic regression would have been simpler and almost as good, but the choice "
+P("<b>Assumptions, tradeoffs and boundaries.</b> The design assumes that every column the model uses is known "
+  "when the booking is made, that recent bookings behave like past ones (the drift shows this only partly holds), "
+  "and that a manager reviews every draft. Logistic regression would have been simpler and almost as good, but the choice "
   "had to be made on validation data alone. The language model adds a readable explanation at a cost of about 7,400 "
   "tokens and 8 seconds per booking. The system does not set prices, cancel bookings, see personal data, or decide "
   "anything on its own.")

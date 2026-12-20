@@ -34,6 +34,12 @@ All numbers come from `integrated_system.ipynb`.
 - **Agent (30 requests, 25 drafts):** all 5 out-of-scope requests were rejected by the input guard; 0 drafts contained a number not found in a tool result; 5 drafts chose an action the policy does not allow for a low-risk booking, and the validator caught all 5. Mean cost: 5.5 tool calls, 7,412 tokens and 7.7 seconds per draft.
 - **Known weakness:** the validator checks numbers, not reasoning, so a draft can describe a driver the wrong way round (see Section 5 of the notebook and the paper).
 
+## Assumptions and boundaries
+
+- Every column the model uses is known when the booking is made; columns recorded at arrival or after the outcome are excluded.
+- Recent bookings behave like past ones. The drift between 2015 and 2017 shows this only partly holds, so the model would need regular retraining.
+- A revenue manager reviews every draft. The system never cancels a booking, changes a price or deposit, or uses nationality, and it only chooses from four actions set in `config.json`.
+
 ## Files
 
 - `integrated_system.ipynb`: the integrated notebook, from the industry problem through data, model, audit and agent to the evaluation
