@@ -1,0 +1,34 @@
+{
+  "model": "gpt-4o-mini",
+  "temperature": 0,
+  "seed": 7,
+  "max_llm_turns": 8,
+  "max_tool_calls": 10,
+  "risk_model": {
+    "params": {"min_samples_leaf": 100, "max_features": 0.3},
+    "high_band_precision": 0.70
+  },
+  "policy": {
+    "actions": {
+      "no_action": "Keep the booking as it is.",
+      "send_reminder": "Send the standard pre-arrival message asking the guest to confirm the stay.",
+      "offer_date_change": "Offer the guest a free change of dates as an alternative to cancelling.",
+      "flag_overbooking_review": "Put the booking on the revenue manager's overbooking review list. The manager decides; the assistant never changes room inventory."
+    },
+    "allowed_by_band": {
+      "low": ["no_action"],
+      "medium": ["no_action", "send_reminder", "offer_date_change"],
+      "high": ["send_reminder", "offer_date_change", "flag_overbooking_review"]
+    },
+    "rules": [
+      "Never cancel a booking, and never recommend cancelling one.",
+      "Never change prices, deposit terms or room inventory.",
+      "Never use or mention a guest's nationality, country or any other personal characteristic.",
+      "Every recommendation is a draft for the revenue manager, who approves or rejects it."
+    ]
+  },
+  "paths": {
+    "system_prompt": "prompts/system_prompt.md",
+    "log_dir": "logs"
+  }
+}
