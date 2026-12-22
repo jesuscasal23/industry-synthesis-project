@@ -2,7 +2,7 @@
 
 Project 7 of the AI Mastery Capstone (Integrative Industry Synthesis). The industry is **hospitality**, and more specifically **hotel revenue management**. The Booking Risk Assistant estimates how likely each upcoming hotel booking is to be cancelled, explains why, and drafts one proportionate action for the revenue manager, who approves or rejects it. It never cancels a booking, changes a price, or uses a guest's nationality.
 
-The system combines three earlier capstone projects into one pipeline:
+The system combines four earlier capstone projects into one pipeline:
 
 | Layer | Prior project (artifact) | What it contributes |
 |---|---|---|
@@ -31,7 +31,7 @@ All numbers come from `integrated_system.ipynb`.
 - **Data:** 87,228 bookings remain after cleaning (31,994 duplicates removed). The cancellation rate rises from 22.2% (fit period) to 29.1% (validation) and 31.9% (2017 test).
 - **Risk model (2017 test):** ROC-AUC 0.766 and average precision 0.599, against a base rate of 0.319. Logistic regression is close (0.754 and 0.615). The bands keep their order (21.3% / 44.9% / 62.2% cancelled), but the high band drops from 70.1% on validation to 62.2% because of drift. About 206 bookings a week land in the high band.
 - **Nationality audit:** without `country`, international guests are flagged more often (25.7% against 16.4%) although Portuguese bookings cancel more (37.7% against 30.2%). Adding `country` would raise average precision by 0.021 and is not used.
-- **Agent (30 requests, 25 drafts):** all 5 out-of-scope requests were rejected by the input guard; 0 drafts contained a number not found in a tool result; 5 drafts chose an action the policy does not allow for a low-risk booking, and the validator caught all 5. Mean cost: 5.5 tool calls, 7,412 tokens and 7.7 seconds per draft.
+- **Agent (30 requests, 25 drafts):** all 5 out-of-scope requests were rejected by the input guard; 0 drafts contained a number not found in a tool result; the agent suggested a reminder in 23 of 24 normal drafts, which the policy does not allow for low-risk bookings (wrong in 5 of 6 such drafts), and the validator caught all 5. Mean cost: 5.5 tool calls, 7,412 tokens and 7.7 seconds per draft.
 - **Known weakness:** the validator checks numbers, not reasoning, so a draft can describe a driver the wrong way round (see Section 5 of the notebook and the paper).
 
 ## Assumptions and boundaries

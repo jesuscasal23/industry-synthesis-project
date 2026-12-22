@@ -5,96 +5,72 @@ The style follows the RefCheck diagram from Project 6. Labels in brackets name t
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-COLORS = {"io": "#E8EEF7", "data": "#E3F2FD", "model": "#E8F5E9", "guard": "#FCE8E6", "llm": "#E6F4EA",
-          "tool": "#FEF7E0", "mem": "#F3E8FD", "ext": "#EEEEEE", "log": "#FFFFFF"}
+COLORS = {"io": "#E8EEF7", "data": "#E3F2FD", "code": "#FCE8E6", "llm": "#E6F4EA", "tool": "#FEF7E0",
+          "service": "#F3E8FD", "ext": "#EEEEEE"}
 
 
-def box(ax, x, y, w, h, title, lines=(), kind="io", dashed=False):
-    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
-                                fc=COLORS[kind], ec="#555555", lw=1.2, ls="--" if dashed else "-"))
-    ax.text(x + w / 2, y + h - 0.17, title, ha="center", va="top", fontsize=10.5, fontweight="bold")
+def box(ax, x, y, w, h, title, lines=(), kind="io"):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.08",
+                                fc=COLORS[kind], ec="#555555", lw=1.1))
+    top = y + h / 2 + 0.12 * len(lines)
+    ax.text(x + w / 2, top, title, ha="center", va="center", fontsize=10.5, fontweight="bold")
     for i, line in enumerate(lines):
-        ax.text(x + w / 2, y + h - 0.47 - i * 0.24, line, ha="center", va="top", fontsize=8.6)
+        ax.text(x + w / 2, top - 0.25 * (i + 1), line, ha="center", va="center", fontsize=9.5)
 
 
-def arrow(ax, a, b, text="", style="-|>", color="#333333", dashed=False, tx=0, ty=0):
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle=style, mutation_scale=13, color=color, lw=1.3,
-                                 ls="--" if dashed else "-"))
+def arrow(ax, pts, text="", tpos=None, color="#333333", ha="left"):
+    """Straight or right-angled connector through the given points."""
+    for a, b in zip(pts[:-2], pts[1:-1]):
+        ax.plot([a[0], b[0]], [a[1], b[1]], color=color, lw=1.4, solid_capstyle="round")
+    ax.add_patch(FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>", mutation_scale=13, color=color, lw=1.4,
+                                 shrinkA=0, shrinkB=0))
     if text:
-        ax.text((a[0] + b[0]) / 2 + tx, (a[1] + b[1]) / 2 + ty, text, fontsize=8, ha="center", va="center",
-                color=color, bbox=dict(fc="white", ec="none", pad=0.6))
-
-
-def path(ax, pts, color="#333333", text="", tpos=None, dashed=False):
-    """Orthogonal connector through the given points, with an arrow head at the end."""
-    xs, ys = zip(*pts)
-    ax.plot(xs, ys, color=color, lw=1.3, ls="--" if dashed else "-")
-    ax.add_patch(FancyArrowPatch(pts[-2], pts[-1], arrowstyle="-|>", mutation_scale=13, color=color, lw=1.3))
-    if text:
-        ax.text(*tpos, text, fontsize=8, ha="center", va="center", color=color, bbox=dict(fc="white", ec="none", pad=0.6))
+        ax.text(*tpos, text, fontsize=9.5, ha=ha, va="center", color=color)
 
 
 def draw(path_out="figures/architecture.png"):
-    fig, ax = plt.subplots(figsize=(14, 9.4))
-    ax.set_xlim(0, 14); ax.set_ylim(0, 9.4); ax.axis("off")
+    fig, ax = plt.subplots(figsize=(8.0, 7.7))
+    ax.set_xlim(0, 8.0); ax.set_ylim(0, 7.7); ax.axis("off")
 
-    # Row 1: data and model layers (offline, retrained on a schedule)
-    ax.text(0.2, 9.2, "Offline: data and risk model", fontsize=10, color="#1565C0", fontweight="bold", va="center")
-    box(ax, 0.2, 6.9, 2.6, 1.95, "Booking data", ["hotel_bookings.csv", "119,390 bookings,", "arrivals 2015-2017,",
-                                                   "two hotels in Portugal"], "ext")
-    box(ax, 3.3, 6.9, 3.2, 1.95, "Data layer  [P1, P2]", ["remove duplicates, impossible", "prices, bookings for nobody;",
-                                                          "drop columns known only at", "arrival; split by arrival date"], "data")
-    box(ax, 7.0, 6.9, 3.2, 1.95, "Risk model  [P3]", ["random forest pipeline;", "model and risk bands chosen",
-                                                      "on 2016 H2; tested on 2017;", "country audit (not an input)"], "model")
-    box(ax, 10.7, 6.9, 3.1, 1.95, "Risk service (code)", ["scores upcoming bookings,", "explains the top drivers,",
-                                                          "past rates + 95% CI [P2];", "never returns country"], "mem")
-    arrow(ax, (2.8, 7.85), (3.3, 7.85))
-    arrow(ax, (6.5, 7.85), (7.0, 7.85))
-    arrow(ax, (10.2, 7.85), (10.7, 7.85))
-
-    # Row 2: online agent loop
-    ax.text(0.2, 6.55, "Online: one request per booking", fontsize=10, color="#2E7D32", fontweight="bold", va="center")
-    box(ax, 0.2, 4.85, 2.6, 1.3, "Manager request", ["booking ID +", "optional note"], "io")
-    box(ax, 0.2, 2.6, 2.6, 1.95, "Input guard (code)", ["unknown booking: reject", "cancel / price / nationality",
-                                                        "requests: reject", "injection text: flag"], "guard")
-    ax.add_patch(FancyBboxPatch((3.3, 2.5), 6.9, 3.75, boxstyle="round,pad=0.02,rounding_size=0.1",
+    # Left: one request, top to bottom
+    ax.text(2.6, 7.55, "Each request", ha="center", va="center", fontsize=11, color="#2E7D32", fontweight="bold")
+    box(ax, 1.0, 6.75, 3.2, 0.6, "Manager's request", ["booking ID and optional note"], "io")
+    box(ax, 1.0, 5.6, 3.2, 0.8, "Input guard (code)", ["refuses requests to cancel,", "reprice or use nationality"], "code")
+    ax.add_patch(FancyBboxPatch((0.75, 2.45), 3.7, 2.75, boxstyle="round,pad=0,rounding_size=0.1",
                                 fc="#FAFAFA", ec="#2E7D32", lw=1.6, ls="--"))
-    ax.text(3.5, 6.05, "ReAct-style loop  [P6]  (max 8 model turns / 10 tool calls)", ha="left",
-            fontsize=9.5, color="#2E7D32", fontweight="bold")
-    box(ax, 3.55, 3.7, 3.0, 2.0, "LLM (gpt-4o-mini)", ["reads booking + note,", "plans the next step,",
-                                                      "picks a tool and states", "a reason"], "llm")
-    box(ax, 6.85, 2.7, 3.1, 3.0, "Tools", ["get_booking", "score_booking: score, band,", "drivers", "segment_history: past rate",
-                                          "get_policy: allowed actions", "submit_recommendation", "(all deterministic code)"], "tool")
-    arrow(ax, (6.55, 5.0), (6.85, 5.0), ty=0.2, text="call")
-    arrow(ax, (6.85, 4.3), (6.55, 4.3), ty=-0.2, text="result")
-    box(ax, 10.7, 3.25, 3.1, 2.55, "Output validator (code)", ["R1 score and band = tool", "R2 action allowed for band",
-                                                               "R3 no protected attributes", "R4 every number from a tool",
-                                                               "fail: NEEDS_REVIEW"], "guard")
+    ax.text(2.6, 5.03, "Agent loop [Project 6]", ha="center", va="center", fontsize=9.5, color="#2E7D32",
+            fontweight="bold")
+    box(ax, 1.0, 4.0, 3.2, 0.8, "Language model", ["chooses the next tool", "and gives a reason"], "llm")
+    box(ax, 1.0, 2.6, 3.2, 0.8, "Tools (code)", ["booking, score, past rates,", "policy, submit draft"], "tool")
+    box(ax, 1.0, 1.3, 3.2, 0.8, "Output validator (code)", ["checks score, action,", "wording and numbers"], "code")
+    box(ax, 1.0, 0.1, 3.2, 0.8, "Revenue manager", ["approves or rejects", "every draft"], "io")
 
-    # Row 3: support and the human decision
-    box(ax, 0.2, 0.2, 2.6, 1.75, "Config + policy", ["config.json: model, limits,", "actions allowed per band;",
-                                                    "system_prompt.md"], "ext")
-    box(ax, 3.3, 0.2, 3.25, 1.75, "Trace logger", ["logs/<run>.jsonl: every step,", "tool result, validator note,",
-                                                  "tokens and time"], "log", dashed=True)
-    box(ax, 6.85, 0.2, 3.1, 1.75, "Template baseline", ["same risk service, no LLM:", "fixed action per band",
-                                                       "(for comparison)"], "ext", dashed=True)
-    box(ax, 10.7, 0.2, 3.1, 1.75, "Revenue manager", ["approves or rejects the", "draft; only a person acts",
-                                                      "on the booking"], "io")
+    # Right: preparation, top to bottom
+    ax.text(6.3, 7.55, "Preparation", ha="center", va="center", fontsize=11, color="#1565C0", fontweight="bold")
+    box(ax, 5.1, 6.75, 2.4, 0.6, "Booking data", ["two hotels, 2015-2017"], "ext")
+    box(ax, 5.1, 5.35, 2.4, 1.05, "Data layer", ["[Projects 1 and 2]", "cleaning, split by date,", "late columns dropped"], "data")
+    box(ax, 5.1, 3.95, 2.4, 0.8, "Risk model", ["[Project 3]", "low, medium, high risk"], "llm")
+    box(ax, 5.1, 2.6, 2.4, 0.8, "Risk service (code)", ["scores and reasons,", "past rates [Project 2]"], "service")
+    box(ax, 5.1, 0.7, 2.4, 0.8, "Log", ["records every step", "and its reason"], "ext")
 
     # Flows
-    arrow(ax, (1.5, 4.85), (1.5, 4.55))
-    path(ax, [(2.8, 4.1), (3.1, 4.1), (3.1, 4.7), (3.55, 4.7)], text="allowed", tpos=(3.1, 4.4))
-    path(ax, [(2.8, 2.95), (3.0, 2.95), (3.0, 2.25), (10.45, 2.25), (10.45, 1.6), (10.7, 1.6)], color="#C62828")
-    ax.text(6.6, 2.25, "rejected: status REJECTED (the model is never called)", fontsize=8, color="#C62828",
-            ha="center", va="center", bbox=dict(fc="white", ec="none", pad=0.6))
-    path(ax, [(12.25, 6.9), (12.25, 6.45), (8.4, 6.45), (8.4, 5.7)], text="scores, statistics", tpos=(10.3, 6.45))
-    path(ax, [(9.95, 3.2), (10.3, 3.2), (10.3, 4.5), (10.7, 4.5)], text="draft", tpos=(10.3, 3.85))
-    arrow(ax, (12.25, 3.25), (12.25, 1.95), "RECOMMENDED or\nNEEDS_REVIEW", tx=0.0)
-    path(ax, [(2.8, 1.05), (3.15, 1.05), (3.15, 3.2), (4.0, 3.2), (4.0, 3.7)], color="#777777", dashed=True)
-    arrow(ax, (4.9, 2.5), (4.9, 1.95), color="#777777", dashed=True)
+    arrow(ax, [(2.6, 6.75), (2.6, 6.4)])
+    arrow(ax, [(2.6, 5.6), (2.6, 5.2)], "allowed", (2.7, 5.4))
+    arrow(ax, [(2.0, 4.0), (2.0, 3.4)], "tool call", (1.9, 3.7), ha="right")
+    arrow(ax, [(3.2, 3.4), (3.2, 4.0)], "result", (3.3, 3.7))
+    arrow(ax, [(2.6, 2.6), (2.6, 2.1)], "draft", (2.7, 2.28))
+    arrow(ax, [(2.6, 1.3), (2.6, 0.9)])
+    arrow(ax, [(1.0, 6.0), (0.4, 6.0), (0.4, 0.5), (1.0, 0.5)], color="#C62828")
+    ax.text(0.22, 3.3, "rejected: the model is never called", fontsize=9.5, color="#C62828", rotation=90,
+            ha="center", va="center")
+    arrow(ax, [(6.3, 6.75), (6.3, 6.4)])
+    arrow(ax, [(6.3, 5.35), (6.3, 4.75)])
+    arrow(ax, [(6.3, 3.95), (6.3, 3.4)])
+    arrow(ax, [(7.5, 5.87), (7.75, 5.87), (7.75, 3.0), (7.5, 3.0)])
+    arrow(ax, [(5.1, 3.0), (4.2, 3.0)])
 
-    plt.tight_layout()
-    fig.savefig(path_out, dpi=160, bbox_inches="tight")
+    fig.subplots_adjust(0, 0, 1, 1)
+    fig.savefig(path_out, dpi=200, bbox_inches="tight", pad_inches=0.05)
     return fig
 
 
