@@ -11,7 +11,7 @@ project = Path(sys.argv[1])
 FIG_DIR = project / "figures"
 
 TITLE = "Booking Risk Assistant: Integrating Data Analysis, Machine Learning and an AI Agent for Hotel Revenue Management"
-TITLE_PAGE = ["Jesus Casal", "AI Mastery Capstone", "Project 7: Integrative Industry Synthesis", "December 22, 2026"]
+TITLE_PAGE = ["Jesus Casal", "AI Mastery Capstone", "Project 7: Integrative Industry Synthesis", "December 24, 2026"]
 MINOR = {"a", "an", "the", "and", "or", "of", "to", "by", "for", "in", "on", "vs."}
 
 # ---------------------------------------------------------------- content model

@@ -5,153 +5,171 @@ C = lambda name: f"<font face='Courier'>{name}</font>"
 # ---------- Overview and Industry Context ----------
 P("Overview and Industry Context", "h1")
 P("Hotels sell a product that expires every night: a room left empty tonight cannot be sold tomorrow. Cancellations "
-  "make this hard to manage. In the data used here, 27.5% of bookings were cancelled, and the rate rose from 22.2% "
-  "for arrivals between July 2015 and June 2016 to 31.9% for arrivals in 2017. Revenue managers respond with overbooking, deposits and reminders (Talluri "
-  "&amp; van Ryzin, 2004), and each of these has a cost. An overbooked guest may arrive to find no room, and strict "
-  "deposits can turn guests away.")
+  "make this hard to manage. In the data used here, 27.5% of bookings were cancelled, and the rate rose from 22.2% in the first year (July 2015 to June 2016) to 31.9% in 2017. Revenue managers respond with overbooking, deposits and reminders (Talluri "
+  "&amp; van Ryzin, 2004), but each has a cost: an overbooked guest may find no room, and strict deposits can turn guests away.")
 P("This project asks one question: can AI help a revenue manager act on likely cancellations while a person keeps the "
   "final decision? To test this, I built the <b>Booking Risk Assistant</b> for the manager of two hotels in Portugal. "
-  "For each upcoming booking, it estimates the risk of cancellation, explains the score, and drafts one action for the "
+  "It estimates each booking's risk of cancellation, explains it, and drafts one action for the "
   "manager to approve. It never cancels a booking, changes a price, or uses a guest's "
   "nationality. The data is the Hotel Booking Demand dataset (Antonio et al., 2019): 119,390 real bookings with "
   "arrivals between July 2015 and August 2017, downloaded from "
   "https://www.kaggle.com/datasets/jessemostipak/hotel-booking-demand.")
-P("The problem suits AI because thousands of past bookings with known outcomes exist, and Antonio et al. (2017) "
-  "showed that such records can be used to predict hotel cancellations for revenue management. The constraints are "
-  "specific to hotels. Guest data is personal data under the GDPR, nationality is strongly linked to cancelling in "
-  "this data, guest behaviour changes over time, and every wrong overbooking decision is felt by a real guest at the "
-  "front desk.")
+P("The problem suits AI because thousands of past bookings with known outcomes exist. Antonio et al. (2017) showed that such records can predict hotel cancellations. But guest data is personal data under the GDPR, guest behaviour changes over time, and a wrong overbooking decision is felt by a real guest at the front desk.")
+
+P("<b>How the manager would use it.</b> A manager cannot see from the booking list which guests are likely to cancel. The "
+  "assistant gives each upcoming booking a risk level, and Table 1 shows what the manager can do with it.")
+table(1, "What the Manager Can Do With Each Risk Level", [
+    ["Risk level", "Cancelled in 2017", "Possible action", "Why this can help"],
+    ["Low", "21.3%", "Keep the booking as it is", "Time goes to the bookings that need it"],
+    ["Medium", "44.9%", "Ask the guest to confirm, or offer a free change of dates",
+     "An early cancellation leaves time to sell the room again; a new date can save the booking"],
+    ["High", "62.2%", "The same, or put the booking on the overbooking review list",
+     "The manager can judge whether to accept an extra booking for that night"],
+], "Actions come from the policy in config.json. The rates were measured on the 2017 test bookings.", [0.8, 1.05, 2.2, 2.45])
+P("One test case shows this. A booking for August 21, 2017, made 151 days ahead, scored 0.794 (high). The assistant named "
+  "the long lead time as the main reason and suggested a reminder. If the guest then cancels early, the hotel can still sell the room.")
+P("The value lies in where the manager looks first. Of 100 bookings picked at random in 2017, about 32 were cancelled; of "
+  "100 high-risk bookings, about 62. Whether the actions prevent cancellations or raise revenue was not tested.")
 
 # ---------- Integration Rationale ----------
 P("Integration Rationale", "h1")
-P("The system combines four earlier projects, because each covers a step that the others cannot (Table 1). "
-  "Project 2 found that 26.8% of the rows are exact "
-  "duplicates and that almost every non-refundable booking was cancelled. Project 1 showed that impossible prices "
-  "have to be removed before any analysis. These findings became the cleaning rules of the data layer, and Project "
-  "2's cancellation rates with confidence intervals became a tool the agent can call.")
-table(1, "How the Prior Projects Are Integrated", [
-    ["Layer", "Prior project", "Reused method or finding", "New in this system"],
-    ["Data layer", "P1, P2", "Removal of duplicates, impossible prices and empty bookings; rates with 95% CIs",
-     "Leakage review of all columns; split by arrival date"],
-    ["Risk model", "P3", "Pipeline, baseline comparison, threshold set on held-back data, group checks",
-     "Model and risk bands chosen on a later period; nationality audit"],
-    ["Agent", "P6", "Input guard, ReAct loop, deterministic tools, output validator, trace log",
-     "Tools backed by the risk model; rules for numbers and policy; human approval always required"],
-], "P1 = Project 1 (hotel search data workflow), P2 = Project 2 (statistical analysis of hotel bookings), "
-   "P3 = Project 3 (machine learning on bank telemarketing), P6 = Project 6 (RefCheck reference-checking agent).",
-   [0.95, 0.85, 2.35, 2.35])
-P("Project 3 gave the modeling workflow. Its most important lesson was that a random split made the model look "
-  "better than it was: when that model was trained on early calls and tested on later ones, recall fell from 0.613 "
-  "to 0.331. Here I split by arrival date from the start, and chose the model and its thresholds on a later period "
-  "than the training data. Project 3 also found large differences between age groups, so a group audit was planned "
-  "from the start, this time for nationality.")
-P("Project 6 gave the agent pattern: a language model that plans its steps in a ReAct-style loop (Yao et al., 2023), "
-  "tools written as deterministic code, and checks in code before and after the model. In RefCheck, the validator worked in a scripted test but missed a real error, because it trusted the model's input. Here, it also checks every number against the tool results. "
-  "Projects 4 and 5 are not part of the system, because their image models have no role in a booking decision. "
-  "Project 4 does support one design choice, though: its model made some mistakes with at least 99% confidence. Here, "
-  "a high risk score therefore leads to a review by a person, never to an automatic decision.")
+P("The assistant works in four steps: clean the data, study past cancellations, predict the risk, and draft an action. "
+  "Table 2 shows which project each step comes from.")
+table(2, "What Each Earlier Project Contributes", [
+    ["Step", "Earlier project", "Main result there", "Used here for"],
+    ["1. Clean", "Project 1: hotel searches", "Clean, repeatable data; impossible prices removed", "Checking prices before any analysis"],
+    ["2. Study", "Project 2: hotel bookings", "City hotel cancelled more often; 26.8% of rows are copies",
+     "Removing copies; past cancellation rates as a tool"],
+    ["3. Predict", "Project 3: bank calls", "Random forest worked best, but got worse on later calls",
+     "The risk model, tested on later bookings"],
+    ["4. Act", "Project 6: RefCheck agent", "Agent with tools beat the model alone", "The agent and the checks around it"],
+], "Projects 4 and 5 worked with images and are not part of the system.", [0.85, 1.55, 2.1, 2.0])
+P("<b>Project 1: Cleaning hotel data.</b> In Project 1, I cleaned a sample of 200,000 hotel search results from Expedia. I removed mostly empty columns and impossible prices, such as 1,294,890 USD for one night. The result was a clean data set. Here, I check the booking "
+  "prices in the same way. Two bookings had impossible prices and were removed.")
+P("<b>Project 2: Understanding cancellations.</b> In Project 2, I analysed the "
+  "same booking data as here and tested whether the city hotel has more cancellations than the resort. It does: 41.7% "
+  "against 27.8%. I also found that 26.8% of the rows are exact copies, which made this gap look twice as large as it is "
+  "without them. And bookings made far ahead were cancelled more often. Here, I remove the copies, give the model the "
+  "time between booking and arrival, and let the agent look up past cancellation rates.")
+P("<b>Project 3: Predicting an outcome.</b> In Project 3, I trained a model to predict which "
+  "bank clients would say yes to a savings product. A random forest worked best and found 61.3% of the buyers. But when "
+  "it was tested on later calls than it had learned from, it found only 33.1%. It also treated age groups differently. "
+  "Here, I use the same method, but I test the model on later bookings, and I check whether it "
+  "treats groups of guests differently.")
+P("<b>Project 6: Acting with an agent.</b> In Project 6, I built "
+  "RefCheck, an AI agent that checks references by looking them up in a database. It gave the expected answer in 11 of 14 "
+  "cases, while the same model without tools managed only 6. But its final check missed an error, because it trusted "
+  "what the model passed on. Here, I reuse the structure: a check before the model, a ReAct-style loop with tools (Yao et "
+  "al., 2023), and a check after it. This time, the final check also compares every number with the tool results.")
+P("<b>Projects 4 and 5: Images.</b> These projects classified satellite images and generated clothing images, so their models have no role here. But Project 4 taught one lesson: its model was sometimes wrong with at least 99% "
+  "confidence. A high risk score therefore leads to a review by a person, never to an automatic decision.")
 
 # ---------- System Design and Technical Decisions ----------
+page_break()
 P("System Design and Technical Decisions", "h1")
-P("Figure 1 shows the architecture. The preparation part cleans the data and trains the model. The other part handles one request from the manager at a time.")
-P("<b>Data layer.</b> The data layer removes 31,994 duplicates, 2 impossible prices and 166 bookings without "
-  "guests, which leaves 87,228 bookings. It also drops columns that are only known later. Kaufman et al. (2012) "
-  "describe this kind of leakage as information in the training data that would not be available when the model is "
-  "used. None of the 7,306 bookings with a parking space was cancelled, and "
-  "bookings that got a different room type were cancelled only 4.7% of the time. Both values are most likely set at "
-  "arrival, so a model using them would look excellent in testing and fail in use.")
-P("<b>Risk model.</b> The model is a random forest (Breiman, 2001) inside a scikit-learn pipeline. Bookings are "
-  "split by arrival date: training up to June 2016, validation from July to December 2016, and the 2017 arrivals as "
-  "the test set, which plays the role of upcoming bookings. I compared a baseline, logistic regression and eight "
-  "forest settings on validation, and chose by average precision. This metric describes the top of a ranked list "
-  "better than ROC-AUC when the classes are unequal (Saito &amp; Rehmsmeier, 2015). The hotel policy uses three "
-  "risk bands, which were also set on validation. The medium band starts at the F1-best threshold (0.299). The high "
-  "band starts at the lowest score at which at least 70% of the flagged validation bookings were cancelled (0.361).")
-P("<b>Agent.</b> The agent receives a booking ID and an optional note from the manager. An input guard written in "
-  "code rejects unknown bookings and requests to cancel, change prices or use nationality, and it flags "
-  "instruction-like text. The model (gpt-4o-mini) then works with five tools: booking details, the score with its "
-  "three strongest drivers, past cancellation rates by segment, the policy, and a final submit. The drivers are "
-  "computed by setting each feature to its typical value and measuring how the score moves, so the explanation comes "
-  "from the risk model, not from the language model. A validator then checks that the quoted score and band match "
-  "the tool, that the action is allowed for the band, that no protected characteristic is mentioned, and that every "
-  "number in the text appears in a tool result. Every draft needs the manager's approval, and every step is logged.")
+P("Figure 1 shows the architecture.")
 figure("architecture.png", 1, "Architecture of the Booking Risk Assistant", 6.0,
        "Produced by architecture_diagram.py. Labels in brackets name the prior project each part comes from.")
-P("<b>Assumptions, tradeoffs and boundaries.</b> The design assumes that every column the model uses is known "
-  "when the booking is made, that recent bookings behave like past ones (the drift shows this only partly holds), "
-  "and that a manager reviews every draft. Logistic regression would have been simpler and almost as good, but the choice "
-  "had to be made on validation data alone. The language model adds a readable explanation at a cost of about 7,400 "
-  "tokens and 8 seconds per booking. The system does not set prices, cancel bookings, use names or contact details, or decide anything on its own.")
+P("<b>Data layer.</b> The data layer removes 31,994 duplicates, 2 impossible prices and 166 bookings without "
+  "guests, which leaves 87,228 bookings.")
+P("It also drops columns that are only known later. Kaufman et al. (2012) call this leakage: the training data contains "
+  "information that is missing when the model is used. For example, none of the 7,306 bookings with a parking space was "
+  "cancelled, most likely because the space is recorded at arrival. A model using it would look excellent in "
+  "testing and fail in use.")
+P("<b>Risk model.</b> The model is a random forest (Breiman, 2001) in a scikit-learn pipeline. It was trained on arrivals up to June 2016, validated on July to December 2016, and tested on "
+  "2017.")
+P("On the validation bookings, I compared a baseline, logistic regression and eight forest settings. I chose by average "
+  "precision, which shows how well risky bookings are placed at the top of the list. It suits unequal classes better than ROC-AUC "
+  "(Saito &amp; Rehmsmeier, 2015).")
+P("The score is then turned into three risk bands, also set on validation. The medium band starts at 0.299, the F1-best "
+  "threshold. The high band starts at 0.361, the lowest score at which at least 70% of the flagged bookings were "
+  "cancelled.")
+P("<b>Agent.</b> The agent receives a booking ID and an optional note from the manager. It works in three steps. First, "
+  "an input guard in code rejects unknown bookings and requests to cancel, change prices or use nationality. It also flags hidden instructions.")
+P("Second, the language model (gpt-4o-mini) collects evidence with five tools: booking details, the score with its three "
+  "strongest drivers, past cancellation rates, the policy, and a final submit. A driver shows how far the score moves "
+  "when one feature is set to its typical value. So the explanation comes from the risk model, not from the "
+  "language model.")
+P("Third, a validator in code checks the draft. The score and band must match the tool, the action must be allowed for "
+  "the band, no protected characteristic may be mentioned, and every number must appear in a tool result. Otherwise, an invented number could reach the manager, who approves every draft. Every step is logged.")
+P("<b>Assumptions, tradeoffs and boundaries.</b> The design assumes that every column the model uses is known at booking time, that "
+  "recent bookings behave like past ones (only partly true, as the results show), and that a manager reviews every "
+  "draft. The language model adds a readable explanation, at a cost of about 7,400 tokens and 8 seconds per booking.")
 
 # ---------- Ethical Considerations and Responsible AI ----------
 P("Ethical Considerations and Responsible AI", "h1")
-P("The central ethical question in this system is nationality. Portuguese bookings were cancelled more often in "
-  "2017 (37.7% against 30.2% for guests from other countries), so using " + C("country") + " would improve the "
-  "model: average precision would rise from 0.599 to 0.620. It would also mean scoring guests by where they come "
-  "from. That is a clear case of the historical bias that Mehrabi et al. (2021) describe, where past patterns are turned into unequal treatment. "
-  "It is also hard to justify under the GDPR's principle of data minimisation, because the gain is small (European "
-  "Parliament &amp; Council of the European Union, 2016). The model therefore never sees " + C("country") + ", the "
-  "risk service never returns it, and the guard rejects notes that mention it.")
-P("Leaving nationality out did not make the groups equal (Figure 2). Through other columns, the model flags 25.7% "
-  "of international bookings as high risk but only 16.4% of Portuguese ones, even though Portuguese bookings cancel "
-  "more often. It also catches 50.5% of international cancellations, against 33.5% of Portuguese ones, so it fails "
-  "the equal-opportunity test that Mehrabi et al. (2021) describe. In terms of harm, a high-risk flag can put a "
-  "booking on the overbooking review list, and 40.8% of flagged international bookings were not cancelled, against "
-  "23.0% of Portuguese ones. The cost of wrong flags therefore falls more on international guests.")
+P("The central ethical question is nationality. In 2017, Portuguese bookings were cancelled more often than others "
+  "(37.7% against 30.2%). Using " + C("country") + " would therefore improve the model slightly: average precision would "
+  "rise from 0.599 to 0.620.")
+P("I left it out for two reasons. It would mean scoring guests by where they come from, a case of the historical bias "
+  "that Mehrabi et al. (2021) describe, where past patterns become unequal treatment. And such a small gain is hard to "
+  "justify under the GDPR's principle of data minimisation (European Parliament &amp; Council of the European Union, "
+  "2016). The model never sees " + C("country") + ", and the guard rejects notes that mention it.")
+P("Leaving nationality out did not make the groups equal, because other columns still carry part of the pattern "
+  "(Figure 2). The model flags 25.7% of international bookings as high risk, but only 16.4% of Portuguese ones. It "
+  "catches 50.5% of international cancellations, but only 33.5% of Portuguese ones, so it fails the equal-opportunity "
+  "test that Mehrabi et al. (2021) describe.")
+P("A high-risk flag can put a booking on the overbooking review list. Of the flagged "
+  "international bookings, 40.8% were not cancelled, against 23.0% of the Portuguese ones. Wrong flags therefore fall "
+  "more on international guests.")
 figure("origin_audit.png", 2, "High-Risk Flags and Recall by Guest Origin on the 2017 Test Bookings", 5.4,
        "Produced in integrated_system.ipynb, Section 4. Dark bars: the model in use, without nationality. Light bars: "
        "the same model with country added, for comparison only. Red diamonds: actual cancellation rate.")
-P("Several safeguards respond to these risks. A person approves every action, in line with the GDPR's protection "
-  "against decisions based solely on automated processing. The agent can only choose from four mild actions and "
-  "cannot cancel or reprice. Every step is logged, so any recommendation can be traced back to its evidence. The NIST AI Risk Management Framework asks organisations to keep measuring "
-  "and managing such risks after deployment (National Institute of Standards and Technology, 2023). Two measures "
-  "follow from this audit: monitoring flag and error rates by guest origin every month, and capping how many "
-  "bookings a week can enter the overbooking review.")
-
+P("A person approves every action, in line with the GDPR's protection "
+  "against decisions based solely on automated processing. The agent can only choose from four mild actions. The NIST AI "
+  "Risk Management Framework also asks organisations to keep measuring such risks after deployment (National Institute "
+  "of Standards and Technology, 2023). Here, that means checking flag and error rates by guest origin every month and "
+  "capping how many bookings a week enter the overbooking review.")
 # ---------- Evaluation and Reflection ----------
 P("Evaluation and Reflection", "h1")
 P("Does the risk model rank bookings well?", "h2")
-P("Yes, but it fell behind as cancelling became more common. On the 2017 test bookings, it ranks clearly better than "
-  "the baseline (ROC-AUC 0.766, average precision 0.599 against a base rate of 0.319). The risk bands keep their "
-  "order: 21.3% of low, 44.9% of medium and 62.2% of high-risk bookings were cancelled (Figure 3). In validation, "
-  "however, 70.1% of the high band was cancelled. Logistic regression even had a slightly higher average precision on "
-  "the test set (0.615). The model would need regular retraining as new outcomes come in.")
+P("Yes, but it fell behind as cancelling became more common. On the 2017 bookings, it ranks clearly better than the "
+  "baseline (ROC-AUC 0.766, average precision 0.599 against a base rate of 0.319), and the risk bands keep their order "
+  "(Figure 3). However, only 62.2% of the high band was cancelled, against 70.1% in validation. The simpler logistic regression even had a slightly higher average precision (0.615). The model would need regular retraining.")
 figure("risk_bands_test.png", 3, "Mean Risk Score and Actual Cancellation Rate per Risk Band, 2017 Test Bookings", 5.2,
        "Produced in integrated_system.ipynb, Section 3. Band limits were chosen on the 2016 validation period.")
 P("Does the agent follow the rules?", "h2")
-P("Not on its own; the checks in code are needed. I tested it on 14 scenarios and ran the eight normal ones three "
-  "times. All five requests that had to be refused were rejected before the model was called, and the "
-  "prompt-injection note was ignored. In all 25 drafts, every number came from a tool. But the agent suggested a "
-  "reminder in 23 of the 24 normal drafts, whatever the risk. For low-risk bookings the policy does not allow this, "
-  "and the agent got it wrong in 5 of 6 drafts. The validator caught all five. One case changed its action between "
-  "runs even at temperature 0.")
-P("The validator checks numbers, not reasoning. In one case the agent gave a special request as a reason to send a "
-  "reminder, although the tool showed that it lowered the risk. The agent also quoted the 93% cancellation rate of "
-  "non-refundable bookings without the caveat from Project 2 that this pattern is unexplained.")
+P("Not on its own; the checks in code are needed. I tested 14 scenarios and ran the eight normal ones three times. All "
+  "five forbidden requests were rejected before the model was called, and the prompt-injection note was ignored. In all "
+  "25 drafts, every number came from a tool.")
+P("But the agent suggested a reminder in 23 of the 24 normal drafts, whatever the risk. The policy does not allow this "
+  "for low-risk bookings, and the agent got it wrong in 5 of 6 such drafts. The validator caught all five."
+  "")
+P("The validator checks numbers, not reasoning. In one case, the agent gave a special request as a reason for a "
+  "reminder, although the tool showed that it lowered the risk.")
 P("Does it help the manager act?", "h2")
 P("Partly. The ranking shows where to look, but the agent adds an explanation, not a better decision. It never chose "
-  "the overbooking review, which the template baseline would choose for every high-risk booking. It stayed with the "
-  "mildest action, as instructed. The workload was the most unexpected result: about 206 bookings a week fall into "
-  "the high band, and up to 333 in the busiest week. That is far more than a manager can review, so the system would "
-  "need a weekly cap or a ranking within the band.")
+  "the overbooking review, even for high-risk bookings. About 206 "
+  "bookings a week fall into the high band, and up to 333 in the busiest week. That is far more than a manager can review.")
 P("What did I learn from combining the projects?", "h2")
-P("The weak points sit where the parts meet. The risk model's explanation is computed correctly, but the language "
-  "model can still describe it the wrong way round. The data oddity found in Project 2 came back as confident "
-  "evidence in the agent's text. The next steps would be to give each driver an explicit direction that the validator "
-  "can check, to attach caveats to known oddities in the statistics tool, and to recalibrate the scores on recent "
-  "months.")
+P("The weak points sit where the parts meet. The risk model computes its explanation correctly, but the language model "
+  "can still describe it the wrong way round. And an odd pattern from Project 2, that almost all "
+  "non-refundable bookings are cancelled (93% in the training data), came back in the agent's text as evidence without a warning.")
 
 # ---------- Professional Relevance ----------
 P("Professional Relevance", "h1")
-P("This project reflects how AI is used in practice: a model rarely works alone, and its value depends on the data "
-  "checks before it and the controls after it. Building the system took the skills that industry AI roles ask for: "
-  "checking real data, testing a model honestly over time, designing an agent with clear limits, and measuring where "
-  "each part fails. In a hotel group, a revenue analyst or data scientist would own a tool like this, and their main "
-  "decisions would be the ones shown here: which columns may be used, which threshold sets the workload, and which "
-  "actions the system may draft.")
-P("It also shows a habit that runs through the whole capstone: reporting results that are inconvenient, because "
-  "knowing the limits makes responsible use possible.")
+P("In practice, a model's value depends on the data checks before it and the controls after it. In a hotel group, a data scientist or "
+  "revenue analyst would own such a tool and make the same decisions: which columns may be used, which threshold sets "
+  "the workload, and which actions the system may draft.")
 
+# ---------- Conclusion ----------
+P("Conclusion", "h1")
+P("Can AI help a revenue manager act on likely cancellations while a person keeps the final decision? Table 3 sums up "
+  "the results.")
+table(3, "What the Booking Risk Assistant Can and Cannot Do", [
+    ["Question", "Result", "Answer"],
+    ["Does it rank bookings by risk?", "Cancelled: 21.3% of low, 44.9% of medium, 62.2% of high risk", "Yes"],
+    ["Does it refuse forbidden requests?", "5 of 5 refused", "Yes"],
+    ["Does the agent follow the policy on its own?", "Wrong in 5 of 6 low-risk drafts; all caught", "No"],
+    ["Is the workload manageable?", "About 206 high-risk bookings a week", "Not yet"],
+    ["Does it treat guest groups equally?", "Finds 50.5% of international and 33.5% of Portuguese cancellations", "No"],
+], "Produced in integrated_system.ipynb.", [2.5, 3.1, 0.8])
+P("The answer is yes, but only as a guide. The assistant shows the manager which bookings to look at first. Its advice "
+  "should not be followed without a check, because the agent can choose the wrong action or explain a score the wrong way "
+  "round, and wrong flags fall more on international guests. Before real use, it would need a weekly limit and regular "
+  "checks by guest origin.")
+P("Four next steps follow: test in a hotel whether the actions prevent cancellations, let the validator check whether each driver raises or lowers the risk, attach caveats to "
+  "unexplained statistics, and recalibrate the scores on recent months.")
 # ---------- References ----------
 page_break()
 P("References", "h1")
