@@ -1,10 +1,10 @@
 ,value
 requests handled,30
 status as expected (run 1),12 of 14
-drafts that passed the validator,20 of 25
-drafts with an action outside the policy,5
+drafts that passed the validator,19 of 25
+drafts with an action outside the policy,6
 drafts with ungrounded numbers,0
-mean tool calls per draft,5.5
-mean tokens per draft,7412
-mean seconds per draft,7.7
-total tokens (all runs),185288
+mean tool calls per draft,6.6
+mean tokens per draft,10152
+mean seconds per draft,8.7
+total tokens (all runs),253812

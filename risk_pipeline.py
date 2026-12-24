@@ -186,6 +186,8 @@ class RiskService:
         self.bookings = bookings.set_index("booking_id", drop=False)
         self.scores = pd.Series(model.predict_proba(features(bookings))[:, 1], index=self.bookings.index)
         x = features(train)
+        self.value = self.bookings["adr"] * (self.bookings["stays_in_weekend_nights"] + self.bookings["stays_in_week_nights"])
+        self.loss = self.scores * self.value            # expected loss per booking, in EUR
         self.typical = {c: (float(x[c].median()) if c in NUMERIC else str(x[c].mode()[0])) for c in DRIVER_FEATURES}
 
     def has(self, booking_id: str) -> bool:
@@ -202,6 +204,20 @@ class RiskService:
         s = float(self.scores[booking_id])
         return {"booking_id": booking_id, "risk_score": round(s, 3), "risk_band": risk_band(s, self.bands),
                 "band_limits": self.bands, "drivers": self.drivers(booking_id)}
+
+    def expected_loss(self, booking_id: str) -> dict:
+        """Booking value (price per night x nights) times the risk score. If the booking is cancelled, the full value is at stake.
+
+        This is an upper limit: it assumes the room is not sold again and that the hotel keeps no deposit.
+        """
+        row = self.bookings.loc[booking_id]
+        return {"booking_id": booking_id, "price_per_night_eur": round(float(row["adr"]), 2),
+                "nights": int(row["stays_in_weekend_nights"] + row["stays_in_week_nights"]),
+                "booking_value_eur": round(float(self.value[booking_id])),
+                "expected_loss_eur": round(float(self.loss[booking_id])),
+                "typical_expected_loss_eur": round(float(self.loss.median())),
+                "note": "expected_loss_eur already includes the risk (score x value). If the booking is cancelled, the full "
+                        "booking_value_eur is at stake. Upper limit: assumes no resale and no deposit kept."}
 
     def drivers(self, booking_id: str, top: int = 3) -> list[dict]:
         """Explain one score: set each driver feature to its typical training value and see how the score moves.

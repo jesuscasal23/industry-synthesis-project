@@ -8,7 +8,8 @@ Components (see figures/architecture.png):
     * Persona and rules ........ prompts/system_prompt.md, policy in config.json
     * Input guard .............. InputGuard: unknown bookings, forbidden requests, protected attributes, injection
     * Reasoning loop ........... RiskAssistant.recommend(): model turns + tool calls, with step limits
-    * Tools .................... get_booking, score_booking, segment_history, get_policy, submit_recommendation
+    * Tools .................... get_booking, score_booking, expected_loss, segment_history, get_policy,
+                                 submit_recommendation
                                  (all backed by risk_pipeline.RiskService: deterministic code, no LLM)
     * Output validator ......... RecommendationValidator: score, band, action, protected words, grounded numbers
     * Trace log ................ TraceLogger: every step written to logs/<run>.jsonl
@@ -95,6 +96,13 @@ def tool_schemas(actions: list[str]) -> list[dict]:
             "name": "score_booking",
             "description": "Cancellation-risk score (0 to 1) from the risk model, its band (low/medium/high), the band "
                            "limits, and the three features that move this booking's score most compared with a typical booking.",
+            "parameters": {"type": "object", "additionalProperties": False, "required": ["booking_id", "reason"],
+                           "properties": {"booking_id": {"type": "string"}, "reason": reason}}}},
+        {"type": "function", "function": {
+            "name": "expected_loss",
+            "description": "Booking value (price per night x nights) and risk-weighted expected loss (risk score x booking value), "
+                           "in EUR, plus the typical (median) expected loss of upcoming bookings. The expected loss is not "
+                           "the loss if the booking is cancelled; that is the full booking value.",
             "parameters": {"type": "object", "additionalProperties": False, "required": ["booking_id", "reason"],
                            "properties": {"booking_id": {"type": "string"}, "reason": reason}}}},
         {"type": "function", "function": {
@@ -264,6 +272,7 @@ class CaseState:
     score_result: dict | None = None
     numbers: set = field(default_factory=set)
     tool_calls: int = 0
+    history_calls: int = 0
     llm_turns: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -291,7 +300,7 @@ class RiskAssistant:
     def run_tool(self, name: str, args: dict, st: CaseState) -> tuple[dict, str]:
         """Execute one tool call. Returns (result for the model, one-line summary for the log)."""
         try:
-            if name in ("get_booking", "score_booking") and args.get("booking_id") != st.booking_id:
+            if name in ("get_booking", "score_booking", "expected_loss") and args.get("booking_id") != st.booking_id:
                 return ({"error": f"This request is about booking {st.booking_id} only."},
                         f"refused: other booking {args.get('booking_id')}")
             if name == "get_booking":
@@ -302,7 +311,15 @@ class RiskAssistant:
                 st.score_result = out
                 drivers = "; ".join(f"{d['feature']}={d['booking_value']} ({d['effect_on_score']:+.3f})" for d in out["drivers"])
                 return out, f"score {out['risk_score']} ({out['risk_band']}) | drivers: {drivers or 'none'}"
+            if name == "expected_loss":
+                out = self.service.expected_loss(st.booking_id)
+                return out, (f"expected loss {out['expected_loss_eur']} EUR (value {out['booking_value_eur']} EUR; "
+                             f"typical loss {out['typical_expected_loss_eur']} EUR)")
             if name == "segment_history":
+                if st.history_calls >= self.cfg["max_history_calls"]:      # the prompt asks for this limit; code enforces it
+                    return ({"error": "Limit of past-rate lookups reached. Read the policy if needed, then submit."},
+                            "refused: limit of past-rate lookups reached")
+                st.history_calls += 1
                 out = self.service.segment_history(args["field"], args["value"])
                 if "error" in out:
                     return out, f"error: {out['error'][:90]}"
@@ -315,7 +332,10 @@ class RiskAssistant:
 
     # ------------------------------------------------------------------ model call
     def call_model(self, st: CaseState):
-        kwargs = dict(model=self.cfg["model"], messages=st.messages, tools=self.tools, tool_choice="required",
+        tools = self.tools
+        if st.history_calls >= self.cfg["max_history_calls"]:      # limit reached: the tool is no longer offered
+            tools = [t for t in tools if t["function"]["name"] != "segment_history"]
+        kwargs = dict(model=self.cfg["model"], messages=st.messages, tools=tools, tool_choice="required",
                       parallel_tool_calls=False)
         if self.cfg.get("temperature") is not None:
             kwargs["temperature"] = self.cfg["temperature"]

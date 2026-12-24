@@ -41,7 +41,7 @@ def draw(path_out="figures/architecture.png"):
     ax.text(2.6, 5.03, "Agent loop [Project 6]", ha="center", va="center", fontsize=9.5, color="#2E7D32",
             fontweight="bold")
     box(ax, 1.0, 4.0, 3.2, 0.8, "Language model", ["chooses the next tool", "and gives a reason"], "llm")
-    box(ax, 1.0, 2.6, 3.2, 0.8, "Tools (code)", ["booking, score, past rates,", "policy, submit draft"], "tool")
+    box(ax, 1.0, 2.6, 3.2, 0.8, "Tools (code)", ["booking, score, expected loss,", "past rates, policy, submit draft"], "tool")
     box(ax, 1.0, 1.3, 3.2, 0.8, "Output validator (code)", ["checks score, action,", "wording and numbers"], "code")
     box(ax, 1.0, 0.1, 3.2, 0.8, "Revenue manager", ["approves or rejects", "every draft"], "io")
 

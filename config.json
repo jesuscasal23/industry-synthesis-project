@@ -2,8 +2,9 @@
   "model": "gpt-4o-mini",
   "temperature": 0,
   "seed": 7,
-  "max_llm_turns": 8,
-  "max_tool_calls": 10,
+  "max_llm_turns": 10,
+  "max_tool_calls": 12,
+  "max_history_calls": 2,
   "risk_model": {
     "params": {"min_samples_leaf": 100, "max_features": 0.3},
     "high_band_precision": 0.70

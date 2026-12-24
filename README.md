@@ -20,8 +20,8 @@ Projects 4 and 5 (image models) are not used, because they have no role in a boo
 
 1. **Data layer** (`risk_pipeline.py`): removes exact duplicates, impossible prices and bookings without guests; drops every column that is only known at arrival or after the outcome; splits the bookings by arrival date into fit (to June 2016), validation (July to December 2016) and test (2017, the "upcoming" bookings).
 2. **Risk model** (`risk_pipeline.py`): a random forest pipeline chosen on the validation period. Risk bands (low / medium / high) are also set on validation. `country` is never a model input; it is only used to audit the scores.
-3. **Risk service** (`RiskService`): scores bookings, explains the three strongest drivers of a score, and returns past cancellation rates by segment with 95% confidence intervals. It never returns a guest's country.
-4. **Agent** (`assistant_agent.py`): an input guard, a ReAct-style loop with gpt-4o-mini and five tools, and an output validator that checks the score, the band, the allowed action, protected words, and that every number in the draft comes from a tool. Every step is logged to `logs/`.
+3. **Risk service** (`RiskService`): scores bookings, explains the three strongest drivers of a score, calculates the expected loss (risk x price x nights), and returns past cancellation rates by segment with 95% confidence intervals. It never returns a guest's country.
+4. **Agent** (`assistant_agent.py`): an input guard, a ReAct-style loop with gpt-4o-mini and six tools, and an output validator that checks the score, the band, the allowed action, protected words, and that every number in the draft comes from a tool. Every step is logged to `logs/`.
 5. **Human decision**: every draft has `needs_human_approval = true`. Only the revenue manager acts on a booking.
 
 ## Main results
@@ -30,8 +30,9 @@ All numbers come from `integrated_system.ipynb`.
 
 - **Data:** 87,228 bookings remain after cleaning (31,994 duplicates removed). The cancellation rate rises from 22.2% (fit period) to 29.1% (validation) and 31.9% (2017 test).
 - **Risk model (2017 test):** ROC-AUC 0.766 and average precision 0.599, against a base rate of 0.319. Logistic regression is close (0.754 and 0.615). The bands keep their order (21.3% / 44.9% / 62.2% cancelled), but the high band drops from 70.1% on validation to 62.2% because of drift. About 206 bookings a week land in the high band.
+- **Expected loss:** with 30 reviews a week, ranking by expected loss covers 18.5% of the booking value lost to cancellations in 2017, against 7.8% when ranking by risk and 3.3% at random. This is an upper limit, because some rooms are sold again. International guests make up 84.4% of this list, against 67.2% when ranking by risk.
 - **Nationality audit:** without `country`, international guests are flagged more often (25.7% against 16.4%) although Portuguese bookings cancel more (37.7% against 30.2%). Adding `country` would raise average precision by 0.021 and is not used.
-- **Agent (30 requests, 25 drafts):** all 5 out-of-scope requests were rejected by the input guard; 0 drafts contained a number not found in a tool result; the agent suggested a reminder in 23 of 24 normal drafts, which the policy does not allow for low-risk bookings (wrong in 5 of 6 such drafts), and the validator caught all 5. Mean cost: 5.5 tool calls, 7,412 tokens and 7.7 seconds per draft.
+- **Agent (30 requests, 25 drafts):** all 5 out-of-scope requests were rejected by the input guard; 0 drafts contained a number not found in a tool result; the agent suggested a reminder in all 24 normal drafts, which the policy does not allow for low-risk bookings (wrong in 6 of 6 such drafts), and the validator caught all 6. Mean cost: 6.6 tool calls, 10,152 tokens and 8.7 seconds per draft.
 - **Known weakness:** the validator checks numbers, not reasoning, so a draft can describe a driver the wrong way round (see Section 5 of the notebook and the paper).
 
 ## Assumptions and boundaries
